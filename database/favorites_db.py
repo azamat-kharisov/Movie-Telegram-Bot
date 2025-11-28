@@ -1,10 +1,10 @@
 import sqlite3
 import os
-
+from config import Config
 
 def init_db():
     """Инициализация базы данных"""
-    db_path = "database/favorites.db"
+    db_path = Config.DB_PATH
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
 
     conn = sqlite3.connect(db_path)
@@ -27,10 +27,9 @@ def init_db():
     conn.commit()
     conn.close()
 
-
 def add_to_favorites(user_id, movie_id, movie_data):
     """Добавление фильма в избранное"""
-    conn = sqlite3.connect("database/favorites.db")
+    conn = sqlite3.connect(Config.DB_PATH)
     cursor = conn.cursor()
 
     try:

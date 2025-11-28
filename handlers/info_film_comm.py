@@ -1,8 +1,9 @@
 from telebot import types
 from API.api_client import ApiClient
-from commands.search_by_filter_comm import get_user_page
 import telebot
 from database.favorites_db import add_to_favorites, is_movie_in_favorites
+from states import get_previous_screen
+from handlers.search_by_filter_comm import get_user_page  # ДОБАВЛЯЕМ ИМПОРТ
 
 
 def search_by_ID_film(bot):
@@ -42,10 +43,24 @@ def info_film_with_poster(bot, call, movie, current_page, movie_id):
     )
 
     keyboard = types.InlineKeyboardMarkup(row_width=1)
-    keyboard.add(types.InlineKeyboardButton(
-        text="⬅️ Назад к списку",
-        callback_data=f"page_{current_page}"
-    ))
+
+    # Определяем, куда ведет кнопка "Назад"
+    previous_screen = get_previous_screen(call.from_user.id)
+
+    if previous_screen == "favorites":
+        # Если пришли из избранного, возвращаем в избранное
+        back_button = types.InlineKeyboardButton(
+            text="⬅️ Назад к избранным",
+            callback_data="show_favorites"
+        )
+    else:
+        # Если пришли из поиска, возвращаем к результатам поиска
+        back_button = types.InlineKeyboardButton(
+            text="⬅️ Назад к списку",
+            callback_data=f"page_{current_page}"
+        )
+
+    keyboard.add(back_button)
 
     # Проверяем, есть ли фильм уже в избранном
     is_favorite = is_movie_in_favorites(call.from_user.id, movie_id)

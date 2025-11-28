@@ -5,7 +5,8 @@ import telebot
 from database.favorites_db import add_to_favorites, is_movie_in_favorites, remove_from_favorites, get_user_favorites
 from API.api_client import ApiClient
 from keyboards.main_keyboard import get_main_keyboard
-
+from states import set_previous_screen  # ДОБАВЛЯЕМ ИМПОРТ
+from database.history_db import save_command_to_history
 
 def delete_after_delay(bot, chat_id, message_id, delay=2):
     """Удаляет сообщение через указанное количество секунд"""
@@ -101,7 +102,15 @@ def favorites_commands(bot):
     def show_favorites_handler(call):
         try:
             user_id = call.from_user.id
+
+            # СОХРАНЯЕМ КОМАНДУ В ИСТОРИЮ
+            save_command_to_history(user_id, '⭐ Просмотр избранных')
+
+
             print(f"DEBUG: Показ избранных для пользователя: {user_id}")
+
+            # Устанавливаем, что мы находимся в избранном
+            set_previous_screen(user_id, "favorites")
 
             favorites = get_user_favorites(user_id)
             print(f"DEBUG: Найдено избранных: {favorites}")
@@ -198,6 +207,9 @@ def favorites_commands(bot):
 
     @bot.message_handler(func=lambda message: message.text == '⭐ Избранные фильмы')
     def show_favorites_message(message):
+        # СОХРАНЯЕМ КОМАНДУ В ИСТОРИЮ
+        save_command_to_history(message.from_user.id, message.text)
+
         # Создаем fake call для использования существующего обработчика
         class FakeCall:
             def __init__(self, message):

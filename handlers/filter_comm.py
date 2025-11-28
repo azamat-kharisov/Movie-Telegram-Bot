@@ -1,17 +1,13 @@
 from keyboards.create_search_keyboards import create_filters_keyboard
 from telebot import types
-from commands.start_comm import send_search_menu
+from handlers.start_comm import send_search_menu
 from database.genres_and_countries_tables import get_genres_list
-from commands.search_by_title_comm import get_main_keyboard
+from config import Config
+from database.history_db import save_command_to_history
 
-user_data = {
-    'rating_min': 4,
-    'rating_max': 10,
-    'year_min': 2010,
-    'year_max': 2026,
-    'genre': 'ужасы',
-    'country': 'США'
-}
+
+# Используем дефолтные настройки из config
+user_data = Config.DEFAULT_FILTERS.copy()
 
 def transfer_data():
     return user_data
@@ -19,7 +15,6 @@ def transfer_data():
 def get_filters_keyboards(bot):
     # Получаем список жанров из базы данных
     genres_list = get_genres_list()
-
 
     def format_filters_message(user_data):
         return (f"🎬 *Фильтр поиска*\n\n"
@@ -41,10 +36,14 @@ def get_filters_keyboards(bot):
 
     @bot.message_handler(func=lambda message: message.text == '🔎 Искать через фильтр')
     def get_filters_message_and_keyboard_message(message):
+        # СОХРАНЯЕМ КОМАНДУ В ИСТОРИЮ
+        save_command_to_history(message.from_user.id, message.text)
         send_filters_message(bot, message.chat.id)
 
     @bot.callback_query_handler(func=lambda call: call.data == 'search_by_filter')
     def get_filters_message_and_keyboard(call):
+        # СОХРАНЯЕМ КОМАНДУ В ИСТОРИЮ
+        save_command_to_history(call.from_user.id, '🔎 Поиск через фильтр')
         send_filters_message(bot, call.message.chat.id)
 
     @bot.callback_query_handler(func=lambda call: call.data == 'filter_year_min')
@@ -222,12 +221,8 @@ def get_filters_keyboards(bot):
 
     @bot.callback_query_handler(func=lambda call: call.data == 'reset_filters')
     def reset_filters(call):
-        user_data['rating_min'] = 0
-        user_data['rating_max'] = 10
-        user_data['year_min'] = 1950
-        user_data['year_max'] = 2026
-        user_data['genre'] = 'боевик'
-        user_data['country'] = 'США'
+        # Используем значения из config
+        user_data.update(Config.DEFAULT_FILTERS)
 
         bot.edit_message_text(
             chat_id=call.message.chat.id,

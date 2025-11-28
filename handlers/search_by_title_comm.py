@@ -2,31 +2,31 @@ from telebot import types
 from API.api_client import ApiClient
 import telebot
 from keyboards.main_keyboard import get_main_keyboard
-
-# Храним состояние поиска для пользователей
-user_search_state = {}
-user_search_results = {}  # Сохраняем результаты поиска для пагинации
-
+from config import Config
+from states import search_states, get_user_data, set_user_state, get_user_state, clear_user_state, set_previous_screen
+from database.history_db import save_command_to_history
 
 def set_search_state(user_id, state):
-    user_search_state[user_id] = state
-
+    set_user_state(user_id, state)
 
 def get_search_state(user_id):
-    return user_search_state.get(user_id)
+    return get_user_state(user_id)
 
-
-def set_search_results(user_id, query, results, page=1):
-    user_search_results[user_id] = {
+def set_search_results(user_id, query, results, page=Config.DEFAULT_PAGE):
+    user_data = get_user_data(user_id)
+    user_data.search_results = {
         'query': query,
         'results': results,
         'page': page
     }
 
-
 def get_search_results(user_id):
-    return user_search_results.get(user_id)
+    user_data = get_user_data(user_id)
+    return user_data.search_results
 
+def is_waiting_for_title(message):
+    state = get_search_state(message.from_user.id)
+    return state and state.name == 'waiting_for_title'
 
 def handle_search_pagination(bot, call, page):
     user_id = call.from_user.id
@@ -38,7 +38,7 @@ def handle_search_pagination(bot, call, page):
 
     # Выполняем поиск с новой страницей
     api = ApiClient()
-    search_results = api.search_movies_by_title(query, page=page, limit=15)
+    search_results = api.search_movies_by_title(query, page=page, limit=Config.SEARCH_LIMIT)
 
     if not search_results or 'docs' not in search_results:
         return
@@ -50,8 +50,11 @@ def handle_search_pagination(bot, call, page):
     set_search_results(user_id, query, search_results, page)
 
     # Обновляем тип поиска и страницу
-    from commands.search_by_filter_comm import set_user_page
+    from handlers.search_by_filter_comm import set_user_page
     set_user_page(user_id, page, "title")
+
+    # Устанавливаем предыдущий экран как результаты поиска
+    set_previous_screen(user_id, "search_results")
 
     # Создаем клавиатуру с результатами
     keyboard = types.InlineKeyboardMarkup(row_width=1)
@@ -82,7 +85,7 @@ def handle_search_pagination(bot, call, page):
 
     pagination_row.append(types.InlineKeyboardButton(f"{page}", callback_data="no_action"))
 
-    if len(films) == 15:  # Если есть еще результаты
+    if len(films) == Config.SEARCH_LIMIT:  # Если есть еще результаты
         pagination_row.append(types.InlineKeyboardButton("Вперед ➡️", callback_data=f"page_{page + 1}"))
 
     if pagination_row:
@@ -112,14 +115,16 @@ def handle_search_pagination(bot, call, page):
         else:
             raise
 
-
 def search_by_title_comm(bot):
     @bot.message_handler(func=lambda message: message.text == '🎥 Искать по названию')
     def search_by_name_message(message):
         user_id = message.from_user.id
 
+        # СОХРАНЯЕМ КОМАНДУ В ИСТОРИЮ
+        save_command_to_history(user_id, message.text)
+
         # Устанавливаем состояние ожидания ввода названия
-        set_search_state(user_id, 'waiting_for_title')
+        set_search_state(user_id, search_states.waiting_for_title)
 
         # Отправляем сообщение с просьбой ввести название
         markup = types.InlineKeyboardMarkup()
@@ -137,7 +142,7 @@ def search_by_title_comm(bot):
         user_id = call.from_user.id
 
         # Устанавливаем состояние ожидания ввода названия
-        set_search_state(user_id, 'waiting_for_title')
+        set_search_state(user_id, search_states.waiting_for_title)
 
         # Удаляем предыдущее сообщение с меню
         try:
@@ -156,7 +161,7 @@ def search_by_title_comm(bot):
             parse_mode='Markdown'
         )
 
-    @bot.message_handler(func=lambda message: get_search_state(message.from_user.id) == 'waiting_for_title')
+    @bot.message_handler(func=is_waiting_for_title)
     def handle_search_query(message):
         user_id = message.from_user.id
         query = message.text.strip()
@@ -166,14 +171,14 @@ def search_by_title_comm(bot):
             return
 
         # Сбрасываем состояние
-        set_search_state(user_id, None)
+        clear_user_state(user_id)
 
         # Показываем что идет поиск
         search_message = bot.send_message(message.chat.id, f"🔍 Ищу фильмы по запросу: '{query}'...")
 
         # Выполняем поиск с помощью вашего метода
         api = ApiClient()
-        search_results = api.search_movies_by_title(query, page=1, limit=15)
+        search_results = api.search_movies_by_title(query, page=1, limit=Config.SEARCH_LIMIT)
 
         # Удаляем сообщение о поиске
         try:
@@ -202,8 +207,11 @@ def search_by_title_comm(bot):
         set_search_results(user_id, query, search_results, 1)
 
         # Устанавливаем тип поиска и страницу
-        from commands.search_by_filter_comm import set_user_page
+        from handlers.search_by_filter_comm import set_user_page
         set_user_page(user_id, 1, "title")
+
+        # Устанавливаем предыдущий экран как результаты поиска
+        set_previous_screen(user_id, "search_results")
 
         # Создаем клавиатуру с результатами
         keyboard = types.InlineKeyboardMarkup(row_width=1)
@@ -232,7 +240,7 @@ def search_by_title_comm(bot):
 
         # Добавляем кнопки пагинации
         pagination_row = []
-        if len(films) == 15:  # Если есть еще результаты
+        if len(films) == Config.SEARCH_LIMIT:  # Если есть еще результаты
             pagination_row.append(types.InlineKeyboardButton("Вперед ➡️", callback_data=f"page_2"))
 
         if pagination_row:
@@ -250,10 +258,10 @@ def search_by_title_comm(bot):
 
     @bot.callback_query_handler(func=lambda call: call.data == 'back_to_menu')
     def back_to_menu_callback(call):
-        from commands.start_comm import send_search_menu
+        from handlers.start_comm import send_search_menu
 
         # Сбрасываем состояние поиска
-        set_search_state(call.from_user.id, None)
+        clear_user_state(call.from_user.id)
 
         # Возвращаемся к главному меню
         send_search_menu(bot, call.message.chat.id, call.message.message_id)

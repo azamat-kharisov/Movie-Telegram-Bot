@@ -1,20 +1,16 @@
 import json
-import os
 import requests
-from dotenv import load_dotenv
-
-load_dotenv()
-API_TOKEN = os.getenv('API_TOKEN')
+from config import Config
 
 class ApiClient:
     def __init__(self):
         self.headers = {
             'accept': 'application/json',
-            'X-API-KEY': API_TOKEN
+            'X-API-KEY': Config.API_TOKEN
         }
-        self.base_url = "https://api.poiskkino.dev/v1.4"
+        self.base_url = Config.API_BASE_URL
 
-    def universal_movie_search_with_filters(self, filters=None, page=1, limit=10):
+    def universal_movie_search_with_filters(self, filters=None, page=Config.DEFAULT_PAGE, limit=Config.SEARCH_LIMIT):
         """Универсальный поиск с фильтрами"""
         url = f"{self.base_url}/movie"
 
@@ -45,14 +41,12 @@ class ApiClient:
             response.raise_for_status()
             data = response.json()
             print(data['docs'])
-            return data  # возвращаем весь словарь
+            return data
         except requests.exceptions.RequestException as e:
             print(f"Ошибка при запросе к API: {e}")
             return {}
 
-
-
-    def search_for_a_movie_by_name(self, query, page=1, limit=10):
+    def search_for_a_movie_by_name(self, query, page=Config.DEFAULT_PAGE, limit=Config.SEARCH_LIMIT):
         url = f"{self.base_url}/movie/search"
         params = {
             "page": page,
@@ -64,9 +58,6 @@ class ApiClient:
             response.raise_for_status()
             if response.text.strip():
                 data = response.json()
-                # Возвращаем список фильмов из поля 'docs' в ответе API
-                # for i in data['docs']:
-                #     print(i['id'])
                 return data.get('docs', [])
             else:
                 print("Пустой ответ от сервера")
@@ -79,7 +70,7 @@ class ApiClient:
             return []
 
     def get_possible_values(self, field):
-        url = 'https://api.poiskkino.dev/v1/movie/possible-values-by-field'
+        url = f"{self.base_url}/movie/possible-values-by-field"
         params = {'field': field}
         response = requests.get(url, headers=self.headers, params=params)
         data = json.loads(response.text)
@@ -98,8 +89,7 @@ class ApiClient:
             print(f"Ошибка при запросе фильма по id: {e}")
             return {}
 
-    # В API/api_client.py
-    def search_movies_by_title(self, query, page=1, limit=10):
+    def search_movies_by_title(self, query, page=Config.DEFAULT_PAGE, limit=Config.SEARCH_LIMIT):
         """
         Поиск фильмов по названию
         """
@@ -115,37 +105,8 @@ class ApiClient:
             response = requests.get(url, headers=self.headers, params=params)
             data = json.loads(response.text)
 
-            # Возвращаем данные в стандартном формате
             return data
 
         except Exception as e:
             print(f"Ошибка при поиске фильмов: {e}")
             return {'docs': [], 'total': 0, 'page': page, 'pages': 0}
-
-
-# api = ApiClient()
-# result = api.search_movies_by_title('Матрица')
-# print(result)
-
-#
-# filters = {
-#     'rating_min': 7, # минимальный рейтинг, например, от 7 и выше
-#     'rating_max': 9,
-#     'year_min': 2010,    # минимальный год, например, 2010
-#     'year_max': 2023,    # максимальный год, например, 2023
-#     'genre': 'боевик',   # жанр (опционально)
-#     'country': 'США'     # страна (опционально)
-# }
-#
-
-#
-#
-# total_pages = result.get('pages', 0)
-# print(f"Всего страниц: {total_pages}")
-
-
-
-
-
-
-
