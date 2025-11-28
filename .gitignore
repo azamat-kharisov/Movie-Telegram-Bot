@@ -103,7 +103,7 @@ celerybeat.pid
 
 # Environments
 .venv
-.env
+*/.env
 env/
 venv/
 ENV/
@@ -127,12 +127,5 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
-
-# IDE
-.idea/
-.vscode/
-
-# Database files
-*.db
-*.sqlite3
-database/*.db
+.idea/*
+.env
